@@ -9,7 +9,7 @@ import { register } from '@/routes';
         <link rel="preconnect" href="https://rsms.me/" />
         <link rel="stylesheet" href="https://rsms.me/inter/inter.css" />
     </Head>
-    <header class="py-4 w-full text-sm lg:max-w-4xl">
+    <header class="w-full py-4 text-sm lg:max-w-4xl">
         <nav class="flex items-center justify-end gap-4">
             <Link
                 v-if="$page.props.auth.user"

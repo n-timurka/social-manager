@@ -115,9 +115,6 @@ defineOptions({
 
         <Separator />
 
-        <GoogleAuthButton
-            :tabindex="7"
-            data-test="google-register-button"
-        />
+        <GoogleAuthButton :tabindex="7" data-test="google-register-button" />
     </Form>
 </template>

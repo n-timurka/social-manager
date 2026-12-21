@@ -111,9 +111,6 @@ defineProps<{
 
         <Separator />
 
-        <GoogleAuthButton
-            :tabindex="6"
-            data-test="google-login-button"
-        />
+        <GoogleAuthButton :tabindex="6" data-test="google-login-button" />
     </Form>
 </template>
