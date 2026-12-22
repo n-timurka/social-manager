@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { Link, usePage } from '@inertiajs/vue3';
-import { LayoutGrid, Users } from '@lucide/vue';
+import { LayoutGrid, Users, Video } from '@lucide/vue';
 import { computed } from 'vue';
 import AppLogo from '@/components/AppLogo.vue';
 import NavFooter from '@/components/NavFooter.vue';
@@ -17,6 +17,7 @@ import {
 } from '@/components/ui/sidebar';
 import { dashboard } from '@/routes';
 import { index as users } from '@/routes/users';
+import { index as youtube } from '@/routes/youtube';
 import type { NavItem } from '@/types';
 
 const page = usePage();
@@ -26,6 +27,11 @@ const mainNavItems = computed<NavItem[]>(() => [
         title: 'Dashboard',
         href: dashboard(),
         icon: LayoutGrid,
+    },
+    {
+        title: 'YouTube',
+        href: youtube(),
+        icon: Video,
     },
     ...(page.props.auth.user?.role === 'admin'
         ? [

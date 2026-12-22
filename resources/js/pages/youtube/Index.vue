@@ -1,0 +1,281 @@
+<script setup lang="ts">
+import { Head, Link, router } from '@inertiajs/vue3';
+import { Plus, Search, Trash2, Video } from '@lucide/vue';
+import { ref } from 'vue';
+import AddChannelModal from '@/components/AddChannelModal.vue';
+import Heading from '@/components/Heading.vue';
+import { Button } from '@/components/ui/button';
+import { Card, CardContent } from '@/components/ui/card';
+import { Input } from '@/components/ui/input';
+import { index } from '@/routes/youtube';
+import { destroy } from '@/routes/youtube/channels';
+
+defineOptions({
+    layout: {
+        breadcrumbs: [
+            {
+                title: 'YouTube',
+                href: index(),
+            },
+        ],
+    },
+});
+
+type Channel = {
+    id: number;
+    youtube_id: string;
+    title: string;
+    description: string | null;
+    thumbnail_url: string | null;
+    url: string;
+    synced_at: string | null;
+};
+
+type PaginationLink = {
+    url: string | null;
+    label: string;
+    active: boolean;
+};
+
+type PaginatedChannels = {
+    data: Channel[];
+    current_page: number;
+    last_page: number;
+    from: number | null;
+    to: number | null;
+    total: number;
+    links: PaginationLink[];
+};
+
+const props = defineProps<{
+    channels: PaginatedChannels;
+    filters: {
+        search: string;
+    };
+}>();
+
+const search = ref(props.filters.search ?? '');
+const showAddChannelModal = ref(false);
+const removingChannelId = ref<number | null>(null);
+
+const applySearch = () => {
+    const query = search.value.trim();
+
+    router.get(index.url(), query === '' ? {} : { search: query }, {
+        preserveState: true,
+        preserveScroll: true,
+        replace: true,
+    });
+};
+
+const clearSearch = () => {
+    search.value = '';
+    applySearch();
+};
+
+const removeChannel = (channel: Channel) => {
+    if (removingChannelId.value !== null) {
+        return;
+    }
+
+    removingChannelId.value = channel.id;
+
+    router.delete(destroy.url(channel.id), {
+        preserveScroll: true,
+        onFinish: () => {
+            removingChannelId.value = null;
+        },
+    });
+};
+
+const paginationLabel = (label: string): string =>
+    label.replaceAll('&laquo;', '«').replaceAll('&raquo;', '»');
+</script>
+
+<template>
+    <Head title="YouTube" />
+
+    <div
+        class="flex h-full flex-1 flex-col gap-4 overflow-x-auto rounded-xl p-4"
+    >
+        <div class="flex flex-wrap items-start justify-between gap-4">
+            <Heading
+                title="YouTube"
+                description="Manage the YouTube channels connected to your account."
+            />
+
+            <Button @click="showAddChannelModal = true">
+                <Plus />
+                Add channel
+            </Button>
+        </div>
+
+        <Card>
+            <CardContent class="space-y-4">
+                <form
+                    class="flex flex-wrap gap-2"
+                    @submit.prevent="applySearch"
+                >
+                    <div class="relative min-w-56 flex-1">
+                        <Search
+                            class="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground"
+                        />
+                        <Input
+                            v-model="search"
+                            type="search"
+                            placeholder="Search your channels..."
+                            class="pl-9"
+                            aria-label="Search channels"
+                        />
+                    </div>
+                    <Button type="submit" variant="secondary">Search</Button>
+                    <Button
+                        v-if="filters.search"
+                        type="button"
+                        variant="ghost"
+                        @click="clearSearch"
+                    >
+                        Clear
+                    </Button>
+                </form>
+
+                <div
+                    v-if="channels.data.length > 0"
+                    class="grid gap-4 sm:grid-cols-2 xl:grid-cols-3"
+                >
+                    <div
+                        v-for="channel in channels.data"
+                        :key="channel.id"
+                        class="flex flex-col gap-3 rounded-lg border p-4"
+                    >
+                        <div class="flex items-start gap-3">
+                            <img
+                                v-if="channel.thumbnail_url"
+                                :src="channel.thumbnail_url"
+                                :alt="channel.title"
+                                class="size-14 shrink-0 rounded-full object-cover"
+                                loading="lazy"
+                            />
+                            <div
+                                v-else
+                                class="flex size-14 shrink-0 items-center justify-center rounded-full bg-muted"
+                            >
+                                <Video class="size-6 text-muted-foreground" />
+                            </div>
+
+                            <div class="min-w-0 flex-1">
+                                <a
+                                    :href="channel.url"
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    class="line-clamp-1 font-medium hover:underline"
+                                >
+                                    {{ channel.title }}
+                                </a>
+                                <p
+                                    v-if="channel.description"
+                                    class="mt-1 line-clamp-2 text-sm text-muted-foreground"
+                                >
+                                    {{ channel.description }}
+                                </p>
+                                <p
+                                    v-else
+                                    class="mt-1 text-sm text-muted-foreground"
+                                >
+                                    No description.
+                                </p>
+                            </div>
+                        </div>
+
+                        <div
+                            class="mt-auto flex items-center justify-between gap-2"
+                        >
+                            <span
+                                class="truncate text-xs text-muted-foreground"
+                            >
+                                {{ channel.youtube_id }}
+                            </span>
+                            <Button
+                                variant="ghost"
+                                size="sm"
+                                :disabled="removingChannelId === channel.id"
+                                @click="removeChannel(channel)"
+                            >
+                                <Trash2 />
+                                Remove
+                            </Button>
+                        </div>
+                    </div>
+                </div>
+
+                <div
+                    v-else
+                    class="flex flex-col items-center gap-2 py-12 text-center"
+                >
+                    <div
+                        class="flex size-12 items-center justify-center rounded-full bg-muted"
+                    >
+                        <Video class="size-6 text-muted-foreground" />
+                    </div>
+                    <p class="font-medium">
+                        {{
+                            filters.search
+                                ? 'No channels match your search.'
+                                : 'No channels yet.'
+                        }}
+                    </p>
+                    <p class="text-sm text-muted-foreground">
+                        {{
+                            filters.search
+                                ? 'Try a different search term.'
+                                : 'Add a YouTube channel to start tracking it.'
+                        }}
+                    </p>
+                </div>
+
+                <div
+                    v-if="channels.last_page > 1"
+                    class="flex flex-wrap items-center justify-between gap-3 border-t pt-4"
+                >
+                    <p class="text-sm text-muted-foreground">
+                        Showing {{ channels.from }}–{{ channels.to }} of
+                        {{ channels.total }}
+                    </p>
+
+                    <nav
+                        class="flex flex-wrap items-center gap-1"
+                        aria-label="Pagination"
+                    >
+                        <template
+                            v-for="(link, linkIndex) in channels.links"
+                            :key="`${linkIndex}-${link.label}`"
+                        >
+                            <Link
+                                v-if="link.url"
+                                :href="link.url"
+                                preserve-scroll
+                                preserve-state
+                                class="inline-flex h-8 min-w-8 items-center justify-center rounded-md border px-3 text-sm transition-colors"
+                                :class="
+                                    link.active
+                                        ? 'border-primary bg-primary text-primary-foreground'
+                                        : 'hover:bg-accent hover:text-accent-foreground'
+                                "
+                            >
+                                {{ paginationLabel(link.label) }}
+                            </Link>
+                            <span
+                                v-else
+                                class="inline-flex h-8 min-w-8 items-center justify-center rounded-md border px-3 text-sm text-muted-foreground opacity-50"
+                            >
+                                {{ paginationLabel(link.label) }}
+                            </span>
+                        </template>
+                    </nav>
+                </div>
+            </CardContent>
+        </Card>
+
+        <AddChannelModal v-model:is-open="showAddChannelModal" />
+    </div>
+</template>
