@@ -4,6 +4,7 @@ namespace Tests\Feature\Channels;
 
 use App\Models\Channel;
 use App\Models\User;
+use App\Models\Video;
 use Illuminate\Database\Eloquent\Factories\Sequence;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Inertia\Testing\AssertableInertia as Assert;
@@ -49,6 +50,28 @@ class ChannelIndexTest extends TestCase
             ->where('channels.data.0.url', $ownChannel->url)
             ->where('channels.data.0.synced_at', $ownChannel->synced_at?->toIso8601String())
             ->where('filters.search', '')
+        );
+    }
+
+    public function test_channels_include_their_videos_count(): void
+    {
+        $user = User::factory()->create();
+        $otherUser = User::factory()->create();
+        $channel = Channel::factory()->create(['title' => 'Tracked Channel']);
+        $otherChannel = Channel::factory()->create(['title' => 'Other Channel']);
+        Video::factory()->count(2)->for($channel)->create();
+        Video::factory()->count(3)->for($otherChannel)->create();
+        $user->channels()->attach($channel);
+        $otherUser->channels()->attach($otherChannel);
+
+        $response = $this->actingAs($user)->get(route('youtube.index'));
+
+        $response->assertOk();
+        $response->assertInertia(fn (Assert $page) => $page
+            ->component('youtube/Index')
+            ->has('channels.data', 1)
+            ->where('channels.data.0.title', 'Tracked Channel')
+            ->where('channels.data.0.videos_count', 2)
         );
     }
 

@@ -192,6 +192,130 @@ class YouTubeServiceTest extends TestCase
             ]);
     }
 
+    public function test_videos_maps_video_results_from_the_youtube_api(): void
+    {
+        config()->set('services.youtube.key', 'test-key');
+        Http::preventStrayRequests();
+        Http::fake([
+            'https://www.googleapis.com/youtube/v3/search*' => Http::response([
+                'items' => [
+                    ['id' => ['videoId' => 'video000001']],
+                    ['id' => ['videoId' => 'video000002']],
+                    ['id' => ['channelId' => 'not-a-video']],
+                ],
+            ]),
+            'https://www.googleapis.com/youtube/v3/videos*' => Http::response([
+                'items' => [
+                    [
+                        'id' => 'video000001',
+                        'snippet' => [
+                            'title' => 'Laravel 13 is here',
+                            'description' => 'What is new in Laravel 13.',
+                            'thumbnails' => [
+                                'maxres' => ['url' => 'https://i.ytimg.com/vi/video000001/maxres.jpg'],
+                            ],
+                            'publishedAt' => '2026-01-10T12:00:00Z',
+                        ],
+                        'contentDetails' => ['duration' => 'PT12M34S'],
+                        'status' => ['embeddable' => true],
+                    ],
+                    [
+                        'id' => 'video000002',
+                        'snippet' => [
+                            'title' => '',
+                            'description' => '',
+                            'thumbnails' => [
+                                'default' => ['url' => 'https://i.ytimg.com/vi/video000002/default.jpg'],
+                            ],
+                        ],
+                        'contentDetails' => [],
+                        'status' => ['embeddable' => false],
+                    ],
+                ],
+            ]),
+        ]);
+
+        $videos = (new YouTubeService)->videos('UC1234567890abcdefghijkl');
+
+        $this->assertSame([
+            [
+                'youtube_id' => 'video000001',
+                'title' => 'Laravel 13 is here',
+                'description' => 'What is new in Laravel 13.',
+                'thumbnail_url' => 'https://i.ytimg.com/vi/video000001/maxres.jpg',
+                'url' => 'https://www.youtube.com/watch?v=video000001',
+                'duration' => 'PT12M34S',
+                'is_embeddable' => true,
+                'published_at' => '2026-01-10T12:00:00+00:00',
+            ],
+            [
+                'youtube_id' => 'video000002',
+                'title' => 'video000002',
+                'description' => null,
+                'thumbnail_url' => 'https://i.ytimg.com/vi/video000002/default.jpg',
+                'url' => 'https://www.youtube.com/watch?v=video000002',
+                'duration' => null,
+                'is_embeddable' => false,
+                'published_at' => null,
+            ],
+        ], $videos->all());
+
+        Http::assertSent(fn (Request $request): bool => str_starts_with($request->url(), 'https://www.googleapis.com/youtube/v3/search?')
+            && $request->data() === [
+                'part' => 'snippet',
+                'type' => 'video',
+                'channelId' => 'UC1234567890abcdefghijkl',
+                'order' => 'date',
+                'maxResults' => 50,
+                'key' => 'test-key',
+            ]);
+        Http::assertSent(fn (Request $request): bool => str_starts_with($request->url(), 'https://www.googleapis.com/youtube/v3/videos?')
+            && $request->data() === [
+                'part' => 'snippet,contentDetails,status',
+                'id' => 'video000001,video000002',
+                'key' => 'test-key',
+            ]);
+    }
+
+    public function test_videos_returns_an_empty_collection_when_the_channel_has_no_videos(): void
+    {
+        config()->set('services.youtube.key', 'test-key');
+        Http::preventStrayRequests();
+        Http::fake([
+            'https://www.googleapis.com/youtube/v3/search*' => Http::response(['items' => []]),
+        ]);
+
+        $videos = (new YouTubeService)->videos('UC1234567890abcdefghijkl');
+
+        $this->assertCount(0, $videos);
+        Http::assertNotSent(fn (Request $request): bool => str_starts_with($request->url(), 'https://www.googleapis.com/youtube/v3/videos?'));
+    }
+
+    public function test_videos_returns_an_empty_collection_for_a_blank_channel_id(): void
+    {
+        config()->set('services.youtube.key', 'test-key');
+        Http::preventStrayRequests();
+
+        $videos = (new YouTubeService)->videos('   ');
+
+        $this->assertCount(0, $videos);
+        Http::assertNothingSent();
+    }
+
+    public function test_videos_throws_youtube_exception_when_api_request_fails(): void
+    {
+        config()->set('services.youtube.key', 'test-key');
+        Http::preventStrayRequests();
+        Http::fake([
+            'https://www.googleapis.com/youtube/v3/search*' => Http::response(['error' => ['message' => 'Quota exceeded']], 403),
+        ]);
+
+        $this->expectException(YouTubeException::class);
+        $this->expectExceptionMessage('Unable to reach YouTube. Please try again later.');
+
+        (new YouTubeService)->videos('UC1234567890abcdefghijkl');
+    }
+
     public function test_find_returns_null_when_channel_is_not_found(): void
     {
         config()->set('services.youtube.key', 'test-key');

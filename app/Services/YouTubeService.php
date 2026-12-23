@@ -5,6 +5,7 @@ namespace App\Services;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\PendingRequest;
 use Illuminate\Http\Client\RequestException;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Str;
@@ -42,6 +43,71 @@ class YouTubeService
             'username' => $this->fetchChannels(['forUsername' => $reference['value']]),
             'custom' => $this->searchChannels($reference['value']),
         };
+    }
+
+    /**
+     * Fetch recent videos for a channel, including duration and embeddability.
+     *
+     * @return Collection<int, array{youtube_id: string, title: string, description: string|null, thumbnail_url: string|null, url: string, duration: string|null, is_embeddable: bool, published_at: string|null}>
+     */
+    public function videos(string $channelId, int $maxResults = 50): Collection
+    {
+        $channelId = trim($channelId);
+
+        if ($channelId === '') {
+            return collect();
+        }
+
+        $searchItems = $this->request('/search', [
+            'part' => 'snippet',
+            'type' => 'video',
+            'channelId' => $channelId,
+            'order' => 'date',
+            'maxResults' => $maxResults,
+        ]);
+
+        $videoIds = [];
+
+        foreach ($searchItems as $item) {
+            if (! is_array($item)) {
+                continue;
+            }
+
+            $videoId = data_get($item, 'id.videoId');
+
+            if (is_string($videoId) && $videoId !== '') {
+                $videoIds[] = $videoId;
+            }
+        }
+
+        if ($videoIds === []) {
+            return collect();
+        }
+
+        $videoItems = $this->request('/videos', [
+            'part' => 'snippet,contentDetails,status',
+            'id' => implode(',', array_values(array_unique($videoIds))),
+        ]);
+
+        /** @var array<int, array{youtube_id: string, title: string, description: string|null, thumbnail_url: string|null, url: string, duration: string|null, is_embeddable: bool, published_at: string|null}> $videos */
+        $videos = [];
+
+        foreach ($videoItems as $item) {
+            if (! is_array($item)) {
+                continue;
+            }
+
+            $videoId = $item['id'] ?? null;
+            $snippet = $item['snippet'] ?? null;
+
+            if (! is_string($videoId) || $videoId === '' || ! is_array($snippet)) {
+                continue;
+            }
+
+            $videos[] = $this->mapVideo($videoId, $snippet, $item);
+        }
+
+        return collect($videos);
     }
 
     /**
@@ -123,6 +189,52 @@ class YouTubeService
         }
 
         return collect($channels);
+    }
+
+    /**
+     * @param  array<mixed>  $snippet
+     * @param  array<mixed>  $item
+     * @return array{youtube_id: string, title: string, description: string|null, thumbnail_url: string|null, url: string, duration: string|null, is_embeddable: bool, published_at: string|null}
+     */
+    private function mapVideo(string $videoId, array $snippet, array $item): array
+    {
+        $title = trim((string) ($snippet['title'] ?? ''));
+
+        if ($title === '') {
+            $title = $videoId;
+        }
+
+        $description = $snippet['description'] ?? null;
+        $description = is_string($description) ? trim($description) : '';
+
+        if ($description === '') {
+            $description = null;
+        }
+
+        $thumbnailUrl = data_get($snippet, 'thumbnails.maxres.url')
+            ?? data_get($snippet, 'thumbnails.high.url')
+            ?? data_get($snippet, 'thumbnails.medium.url')
+            ?? data_get($snippet, 'thumbnails.default.url');
+
+        $duration = data_get($item, 'contentDetails.duration');
+        $publishedAt = $snippet['publishedAt'] ?? null;
+
+        if (is_string($publishedAt) && trim($publishedAt) !== '') {
+            $publishedAt = Carbon::parse($publishedAt)->toIso8601String();
+        } else {
+            $publishedAt = null;
+        }
+
+        return [
+            'youtube_id' => $videoId,
+            'title' => $title,
+            'description' => $description,
+            'thumbnail_url' => is_string($thumbnailUrl) ? $thumbnailUrl : null,
+            'url' => 'https://www.youtube.com/watch?v='.$videoId,
+            'duration' => is_string($duration) ? $duration : null,
+            'is_embeddable' => (bool) data_get($item, 'status.embeddable', false),
+            'published_at' => $publishedAt,
+        ];
     }
 
     /**

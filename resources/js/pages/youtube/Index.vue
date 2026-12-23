@@ -1,14 +1,15 @@
 <script setup lang="ts">
 import { Head, Link, router } from '@inertiajs/vue3';
-import { Plus, Search, Trash2, Video } from '@lucide/vue';
+import { Plus, RefreshCw, Search, Trash2, Video } from '@lucide/vue';
 import { ref } from 'vue';
 import AddChannelModal from '@/components/AddChannelModal.vue';
 import Heading from '@/components/Heading.vue';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
+import { Spinner } from '@/components/ui/spinner';
 import { index } from '@/routes/youtube';
-import { destroy } from '@/routes/youtube/channels';
+import { destroy, refresh, show } from '@/routes/youtube/channels';
 
 defineOptions({
     layout: {
@@ -29,6 +30,7 @@ type Channel = {
     thumbnail_url: string | null;
     url: string;
     synced_at: string | null;
+    videos_count: number;
 };
 
 type PaginationLink = {
@@ -57,6 +59,7 @@ const props = defineProps<{
 const search = ref(props.filters.search ?? '');
 const showAddChannelModal = ref(false);
 const removingChannelId = ref<number | null>(null);
+const refreshingChannelId = ref<number | null>(null);
 
 const applySearch = () => {
     const query = search.value.trim();
@@ -86,6 +89,25 @@ const removeChannel = (channel: Channel) => {
             removingChannelId.value = null;
         },
     });
+};
+
+const refreshChannel = (channel: Channel) => {
+    if (refreshingChannelId.value !== null) {
+        return;
+    }
+
+    refreshingChannelId.value = channel.id;
+
+    router.post(
+        refresh.url(channel.id),
+        {},
+        {
+            preserveScroll: true,
+            onFinish: () => {
+                refreshingChannelId.value = null;
+            },
+        },
+    );
 };
 
 const paginationLabel = (label: string): string =>
@@ -149,13 +171,18 @@ const paginationLabel = (label: string): string =>
                         class="flex flex-col gap-3 rounded-lg border p-4"
                     >
                         <div class="flex items-start gap-3">
-                            <img
+                            <Link
                                 v-if="channel.thumbnail_url"
-                                :src="channel.thumbnail_url"
-                                :alt="channel.title"
-                                class="size-14 shrink-0 rounded-full object-cover"
-                                loading="lazy"
-                            />
+                                :href="show.url(channel.id)"
+                                class="shrink-0"
+                            >
+                                <img
+                                    :src="channel.thumbnail_url"
+                                    :alt="channel.title"
+                                    class="size-14 rounded-full object-cover"
+                                    loading="lazy"
+                                />
+                            </Link>
                             <div
                                 v-else
                                 class="flex size-14 shrink-0 items-center justify-center rounded-full bg-muted"
@@ -164,13 +191,19 @@ const paginationLabel = (label: string): string =>
                             </div>
 
                             <div class="min-w-0 flex-1">
+                                <Link
+                                    :href="show.url(channel.id)"
+                                    class="line-clamp-1 font-medium hover:underline"
+                                >
+                                    {{ channel.title }}
+                                </Link>
                                 <a
                                     :href="channel.url"
                                     target="_blank"
                                     rel="noopener noreferrer"
-                                    class="line-clamp-1 font-medium hover:underline"
+                                    class="line-clamp-1 text-xs text-muted-foreground hover:underline"
                                 >
-                                    {{ channel.title }}
+                                    {{ channel.youtube_id }}
                                 </a>
                                 <p
                                     v-if="channel.description"
@@ -190,20 +223,37 @@ const paginationLabel = (label: string): string =>
                         <div
                             class="mt-auto flex items-center justify-between gap-2"
                         >
-                            <span
-                                class="truncate text-xs text-muted-foreground"
-                            >
-                                {{ channel.youtube_id }}
+                            <span class="text-xs text-muted-foreground">
+                                {{ channel.videos_count }}
+                                {{
+                                    channel.videos_count === 1
+                                        ? 'video'
+                                        : 'videos'
+                                }}
                             </span>
-                            <Button
-                                variant="ghost"
-                                size="sm"
-                                :disabled="removingChannelId === channel.id"
-                                @click="removeChannel(channel)"
-                            >
-                                <Trash2 />
-                                Remove
-                            </Button>
+                            <div class="flex items-center gap-1">
+                                <Button
+                                    variant="ghost"
+                                    size="sm"
+                                    :disabled="refreshingChannelId === channel.id"
+                                    @click="refreshChannel(channel)"
+                                >
+                                    <Spinner
+                                        v-if="refreshingChannelId === channel.id"
+                                    />
+                                    <RefreshCw v-else />
+                                    Refresh
+                                </Button>
+                                <Button
+                                    variant="ghost"
+                                    size="sm"
+                                    :disabled="removingChannelId === channel.id"
+                                    @click="removeChannel(channel)"
+                                >
+                                    <Trash2 />
+                                    Remove
+                                </Button>
+                            </div>
                         </div>
                     </div>
                 </div>

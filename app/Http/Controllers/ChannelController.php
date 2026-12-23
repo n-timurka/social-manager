@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\Channel;
 use App\Models\User;
+use App\Models\Video;
 use App\Services\YouTubeException;
 use App\Services\YouTubeService;
 use Illuminate\Database\Eloquent\Builder;
@@ -30,6 +31,7 @@ class ChannelController extends Controller
         $search = trim((string) $request->string('search'));
 
         $channels = $user->channels()
+            ->withCount('videos')
             ->when($search !== '', function (Builder $query) use ($search): void {
                 $query->where(function (Builder $query) use ($search): void {
                     $query->where('channels.title', 'like', '%'.$search.'%')
@@ -40,18 +42,44 @@ class ChannelController extends Controller
             ->orderBy('channels.id')
             ->paginate(12)
             ->withQueryString()
-            ->through(fn (Channel $channel): array => [
-                'id' => $channel->id,
-                'youtube_id' => $channel->youtube_id,
-                'title' => $channel->title,
-                'description' => $channel->description,
-                'thumbnail_url' => $channel->thumbnail_url,
-                'url' => $channel->url,
-                'synced_at' => $channel->synced_at?->toIso8601String(),
-            ]);
+            ->through(fn (Channel $channel): array => $this->channelPayload($channel));
 
         return Inertia::render('youtube/Index', [
             'channels' => $channels,
+            'filters' => [
+                'search' => $search,
+            ],
+        ]);
+    }
+
+    /**
+     * Display a channel with its videos.
+     */
+    public function show(Request $request, Channel $channel): Response
+    {
+        /** @var User $user */
+        $user = $request->user();
+
+        abort_unless($user->channels()->whereKey($channel->id)->exists(), 404);
+
+        $search = trim((string) $request->string('search'));
+
+        $videos = $channel->videos()
+            ->when($search !== '', function (Builder $query) use ($search): void {
+                $query->where(function (Builder $query) use ($search): void {
+                    $query->where('title', 'like', '%'.$search.'%')
+                        ->orWhere('description', 'like', '%'.$search.'%');
+                });
+            })
+            ->orderByDesc('published_at')
+            ->orderByDesc('id')
+            ->paginate(12)
+            ->withQueryString()
+            ->through(fn (Video $video): array => $this->videoPayload($video));
+
+        return Inertia::render('youtube/Channel', [
+            'channel' => $this->channelPayload($channel->loadCount('videos')),
+            'videos' => Inertia::scroll($videos),
             'filters' => [
                 'search' => $search,
             ],
@@ -124,6 +152,64 @@ class ChannelController extends Controller
     }
 
     /**
+     * Refresh a channel's details and recent videos from YouTube.
+     */
+    public function refresh(Request $request, Channel $channel): RedirectResponse
+    {
+        /** @var User $user */
+        $user = $request->user();
+
+        abort_unless($user->channels()->whereKey($channel->id)->exists(), 404);
+
+        try {
+            $channelData = $this->youTubeService->find($channel->youtube_id);
+
+            if ($channelData === null) {
+                Inertia::flash('toast', [
+                    'type' => 'error',
+                    'message' => __('That YouTube channel could not be found.'),
+                ]);
+
+                return back();
+            }
+
+            $videos = $this->youTubeService->videos($channel->youtube_id);
+        } catch (YouTubeException $exception) {
+            Inertia::flash('toast', [
+                'type' => 'error',
+                'message' => $exception->getMessage(),
+            ]);
+
+            return back();
+        }
+
+        $now = now();
+
+        $channel->update([
+            ...$channelData,
+            'synced_at' => $now,
+        ]);
+
+        foreach ($videos as $videoData) {
+            Video::query()->updateOrCreate(
+                ['youtube_id' => $videoData['youtube_id']],
+                [
+                    'channel_id' => $channel->id,
+                    ...$videoData,
+                    'synced_at' => $now,
+                ],
+            );
+        }
+
+        Inertia::flash('toast', [
+            'type' => 'success',
+            'message' => __('Channel refreshed.'),
+        ]);
+
+        return back();
+    }
+
+    /**
      * Remove a YouTube channel from the current user's list.
      */
     public function destroy(Request $request, Channel $channel): RedirectResponse
@@ -139,5 +225,41 @@ class ChannelController extends Controller
         ]);
 
         return back();
+    }
+
+    /**
+     * @return array{id: int, youtube_id: string, title: string, description: string|null, thumbnail_url: string|null, url: string, synced_at: string|null, videos_count: int}
+     */
+    private function channelPayload(Channel $channel): array
+    {
+        return [
+            'id' => $channel->id,
+            'youtube_id' => $channel->youtube_id,
+            'title' => $channel->title,
+            'description' => $channel->description,
+            'thumbnail_url' => $channel->thumbnail_url,
+            'url' => $channel->url,
+            'synced_at' => $channel->synced_at?->toIso8601String(),
+            'videos_count' => (int) ($channel->videos_count ?? 0),
+        ];
+    }
+
+    /**
+     * @return array{id: int, youtube_id: string, title: string, description: string|null, thumbnail_url: string|null, url: string, duration: string|null, is_embeddable: bool, published_at: string|null, synced_at: string|null}
+     */
+    private function videoPayload(Video $video): array
+    {
+        return [
+            'id' => $video->id,
+            'youtube_id' => $video->youtube_id,
+            'title' => $video->title,
+            'description' => $video->description,
+            'thumbnail_url' => $video->thumbnail_url,
+            'url' => $video->url,
+            'duration' => $video->duration,
+            'is_embeddable' => $video->is_embeddable,
+            'published_at' => $video->published_at?->toIso8601String(),
+            'synced_at' => $video->synced_at?->toIso8601String(),
+        ];
     }
 }
