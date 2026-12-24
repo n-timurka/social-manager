@@ -29,19 +29,32 @@ class ChannelShowTest extends TestCase
         $channel = Channel::factory()->create([
             'title' => 'Laravel',
             'description' => 'The Laravel framework channel.',
+            'custom_url' => '@laravelphp',
             'thumbnail_url' => 'https://i.ytimg.com/channel.jpg',
+            'banner_url' => 'https://yt3.googleusercontent.com/banner.jpg',
+            'published_at' => '2011-05-01T00:00:00+00:00',
+            'video_count' => 2000,
+            'view_count' => 123456789,
+            'subscribers_count' => 250000,
+            'comment_count' => 4567,
         ]);
         $video = Video::factory()->for($channel)->create([
             'title' => 'Laravel 13 is here',
             'description' => 'What is new in Laravel 13.',
             'thumbnail_url' => 'https://i.ytimg.com/video.jpg',
             'duration' => 'PT4M13S',
+            'tags' => ['Laravel', 'PHP'],
+            'view_count' => 150000,
+            'like_count' => 12000,
+            'dislike_count' => 45,
+            'comment_count' => 340,
+            'is_short' => false,
             'is_embeddable' => true,
             'published_at' => '2026-01-15T10:00:00+00:00',
         ]);
         $user->channels()->attach($channel);
 
-        $response = $this->actingAs($user)->get(route('youtube.channels.show', $channel));
+        $response = $this->actingAs($user)->get(route('youtube.channels.show', ['channel' => $channel->youtube_id]));
 
         $response->assertOk();
         $response->assertInertia(fn (Assert $page) => $page
@@ -50,20 +63,117 @@ class ChannelShowTest extends TestCase
             ->where('channel.youtube_id', $channel->youtube_id)
             ->where('channel.title', 'Laravel')
             ->where('channel.description', 'The Laravel framework channel.')
+            ->where('channel.custom_url', '@laravelphp')
             ->where('channel.thumbnail_url', 'https://i.ytimg.com/channel.jpg')
+            ->where('channel.banner_url', 'https://yt3.googleusercontent.com/banner.jpg')
+            ->where('channel.published_at', '2011-05-01T00:00:00+00:00')
+            ->where('channel.video_count', 2000)
+            ->where('channel.view_count', 123456789)
+            ->where('channel.subscribers_count', 250000)
+            ->where('channel.comment_count', 4567)
             ->where('channel.url', $channel->url)
             ->where('channel.videos_count', 1)
+            ->where('counts.regular', 1)
+            ->where('counts.shorts', 0)
             ->has('videos.data', 1)
             ->where('videos.data.0.id', $video->id)
             ->where('videos.data.0.youtube_id', $video->youtube_id)
             ->where('videos.data.0.title', 'Laravel 13 is here')
             ->where('videos.data.0.description', 'What is new in Laravel 13.')
             ->where('videos.data.0.thumbnail_url', 'https://i.ytimg.com/video.jpg')
-            ->where('videos.data.0.url', $video->url)
+            ->where('videos.data.0.url', 'https://www.youtube.com/watch?v='.$video->youtube_id)
             ->where('videos.data.0.duration', 'PT4M13S')
+            ->where('videos.data.0.tags', ['Laravel', 'PHP'])
+            ->where('videos.data.0.view_count', 150000)
+            ->where('videos.data.0.like_count', 12000)
+            ->where('videos.data.0.dislike_count', 45)
+            ->where('videos.data.0.comment_count', 340)
+            ->where('videos.data.0.is_short', false)
             ->where('videos.data.0.is_embeddable', true)
             ->where('videos.data.0.published_at', $video->published_at?->toIso8601String())
             ->where('filters.search', '')
+            ->where('filters.tab', 'regular')
+        );
+    }
+
+    public function test_channel_page_route_uses_the_youtube_id_instead_of_the_internal_id(): void
+    {
+        $user = User::factory()->create();
+        $channel = Channel::factory()->create();
+        $user->channels()->attach($channel);
+
+        $this->actingAs($user)
+            ->get('/youtube/channels/'.$channel->youtube_id)
+            ->assertOk();
+
+        $this->actingAs($user)
+            ->get('/youtube/channels/'.$channel->id)
+            ->assertNotFound();
+    }
+
+    public function test_users_can_switch_between_regular_videos_and_shorts_tabs(): void
+    {
+        $user = User::factory()->create();
+        $channel = Channel::factory()->create();
+        $regularVideo = Video::factory()->for($channel)->create([
+            'title' => 'Regular video',
+            'is_short' => false,
+            'published_at' => now()->subDay(),
+        ]);
+        $shortVideo = Video::factory()->for($channel)->short()->create([
+            'title' => 'Short video',
+            'published_at' => now()->subDays(2),
+        ]);
+        $user->channels()->attach($channel);
+
+        $regularResponse = $this->actingAs($user)->get(route('youtube.channels.show', $channel->youtube_id));
+
+        $regularResponse->assertOk();
+        $regularResponse->assertInertia(fn (Assert $page) => $page
+            ->component('youtube/Channel')
+            ->where('counts.regular', 1)
+            ->where('counts.shorts', 1)
+            ->has('videos.data', 1)
+            ->where('videos.data.0.id', $regularVideo->id)
+            ->where('filters.tab', 'regular')
+        );
+
+        $shortsResponse = $this->actingAs($user)->get(route('youtube.channels.show', [
+            'channel' => $channel->youtube_id,
+            'tab' => 'shorts',
+        ]));
+
+        $shortsResponse->assertOk();
+        $shortsResponse->assertInertia(fn (Assert $page) => $page
+            ->component('youtube/Channel')
+            ->where('counts.regular', 1)
+            ->where('counts.shorts', 1)
+            ->has('videos.data', 1)
+            ->where('videos.data.0.id', $shortVideo->id)
+            ->where('videos.data.0.is_short', true)
+            ->where('filters.tab', 'shorts')
+        );
+    }
+
+    public function test_an_invalid_tab_falls_back_to_regular_videos(): void
+    {
+        $user = User::factory()->create();
+        $channel = Channel::factory()->create();
+        $regularVideo = Video::factory()->for($channel)->create();
+        Video::factory()->for($channel)->short()->create();
+        $user->channels()->attach($channel);
+
+        $response = $this->actingAs($user)->get(route('youtube.channels.show', [
+            'channel' => $channel->youtube_id,
+            'tab' => 'invalid',
+        ]));
+
+        $response->assertOk();
+        $response->assertInertia(fn (Assert $page) => $page
+            ->component('youtube/Channel')
+            ->has('videos.data', 1)
+            ->where('videos.data.0.id', $regularVideo->id)
+            ->where('filters.tab', 'regular')
         );
     }
 
@@ -93,7 +203,7 @@ class ChannelShowTest extends TestCase
             ->create();
         $user->channels()->attach($channel);
 
-        $firstPage = $this->actingAs($user)->get(route('youtube.channels.show', $channel));
+        $firstPage = $this->actingAs($user)->get(route('youtube.channels.show', $channel->youtube_id));
 
         $firstPage->assertOk();
         $firstPage->assertInertia(fn (Assert $page) => $page
@@ -114,7 +224,7 @@ class ChannelShowTest extends TestCase
             'reset' => false,
         ], $firstPage->viewData('page')['scrollProps']['videos']);
 
-        $secondPage = $this->actingAs($user)->get(route('youtube.channels.show', ['channel' => $channel, 'page' => 2]));
+        $secondPage = $this->actingAs($user)->get(route('youtube.channels.show', ['channel' => $channel->youtube_id, 'page' => 2]));
 
         $secondPage->assertOk();
         $secondPage->assertInertia(fn (Assert $page) => $page
@@ -152,7 +262,7 @@ class ChannelShowTest extends TestCase
         $user->channels()->attach($channel);
 
         $response = $this->actingAs($user)->get(route('youtube.channels.show', [
-            'channel' => $channel,
+            'channel' => $channel->youtube_id,
             'search' => 'Laravel',
         ]));
 

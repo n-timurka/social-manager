@@ -23,15 +23,31 @@ class VideoFactory extends Factory
         return [
             'channel_id' => Channel::factory(),
             'youtube_id' => $youtubeId,
-            'url' => 'https://www.youtube.com/watch?v='.$youtubeId,
             'title' => fake()->sentence(4),
             'description' => fake()->paragraph(),
             'thumbnail_url' => 'https://i.ytimg.com/vi/'.$youtubeId.'/hqdefault.jpg',
             'duration' => 'PT4M13S',
+            'tags' => [fake()->word(), fake()->word()],
+            'view_count' => fake()->numberBetween(100, 1000000),
+            'like_count' => fake()->numberBetween(10, 50000),
+            'dislike_count' => fake()->numberBetween(0, 1000),
+            'comment_count' => fake()->numberBetween(0, 5000),
+            'is_short' => false,
             'is_embeddable' => true,
             'published_at' => now()->subDays(fake()->numberBetween(1, 365)),
             'synced_at' => now(),
         ];
+    }
+
+    /**
+     * Indicate that the video is a YouTube Short.
+     */
+    public function short(): static
+    {
+        return $this->state(fn (array $attributes): array => [
+            'duration' => 'PT45S',
+            'is_short' => true,
+        ]);
     }
 
     /**

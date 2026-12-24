@@ -29,6 +29,17 @@ export function formatDuration(duration: string | null): string {
     return `${displayMinutes}:${String(displaySeconds).padStart(2, '0')}`;
 }
 
+export function formatCount(value: number | null | undefined): string {
+    if (value === null || value === undefined || Number.isNaN(value)) {
+        return '—';
+    }
+
+    return new Intl.NumberFormat(undefined, {
+        notation: 'compact',
+        maximumFractionDigits: 1,
+    }).format(value);
+}
+
 export function formatPublishedAt(value: string | null): string {
     if (!value) {
         return 'Unknown date';

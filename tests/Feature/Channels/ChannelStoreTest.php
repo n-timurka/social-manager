@@ -77,9 +77,22 @@ class ChannelStoreTest extends TestCase
                         'snippet' => [
                             'title' => 'Laravel',
                             'description' => 'The Laravel framework channel.',
+                            'customUrl' => '@laravelphp',
+                            'publishedAt' => '2008-03-06T10:00:00Z',
                             'thumbnails' => [
                                 'high' => ['url' => 'https://i.ytimg.com/high.jpg'],
                             ],
+                        ],
+                        'brandingSettings' => [
+                            'image' => [
+                                'bannerExternalUrl' => 'https://yt3.googleusercontent.com/banner.jpg',
+                            ],
+                        ],
+                        'statistics' => [
+                            'videoCount' => '2000',
+                            'viewCount' => '123456789',
+                            'subscriberCount' => '250000',
+                            'commentCount' => '4567',
                         ],
                     ],
                 ],
@@ -103,6 +116,13 @@ class ChannelStoreTest extends TestCase
         $this->assertSame('The Laravel framework channel.', $channel->description);
         $this->assertSame('https://i.ytimg.com/high.jpg', $channel->thumbnail_url);
         $this->assertSame('https://www.youtube.com/channel/UC1234567890abcdefghijkl', $channel->url);
+        $this->assertSame('@laravelphp', $channel->custom_url);
+        $this->assertSame('https://yt3.googleusercontent.com/banner.jpg', $channel->banner_url);
+        $this->assertSame('2008-03-06T10:00:00+00:00', $channel->published_at?->toIso8601String());
+        $this->assertSame(2000, $channel->video_count);
+        $this->assertSame(123456789, $channel->view_count);
+        $this->assertSame(250000, $channel->subscribers_count);
+        $this->assertSame(4567, $channel->comment_count);
         $this->assertSame(now()->toIso8601String(), $channel->synced_at?->toIso8601String());
         $this->assertDatabaseCount('channels', 1);
         $this->assertDatabaseHas('channel_user', [
@@ -112,7 +132,7 @@ class ChannelStoreTest extends TestCase
 
         Http::assertSent(fn (Request $request): bool => str_starts_with($request->url(), 'https://www.googleapis.com/youtube/v3/channels?')
             && $request->data() === [
-                'part' => 'snippet',
+                'part' => 'snippet,brandingSettings,statistics',
                 'id' => 'UC1234567890abcdefghijkl',
                 'key' => 'test-key',
             ]);

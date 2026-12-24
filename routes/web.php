@@ -20,11 +20,12 @@ Route::middleware(['auth', 'verified'])->group(function () {
         ->middleware('throttle:30,1')
         ->name('youtube.search');
     Route::post('youtube/channels', [ChannelController::class, 'store'])->name('youtube.channels.store');
-    Route::get('youtube/channels/{channel}', [ChannelController::class, 'show'])->name('youtube.channels.show');
-    Route::post('youtube/channels/{channel}/refresh', [ChannelController::class, 'refresh'])->name('youtube.channels.refresh');
-    Route::delete('youtube/channels/{channel}', [ChannelController::class, 'destroy'])->name('youtube.channels.destroy');
+    Route::get('youtube/channels/{channel:youtube_id}', [ChannelController::class, 'show'])->name('youtube.channels.show');
+    Route::post('youtube/channels/{channel:youtube_id}/refresh-data', [ChannelController::class, 'refreshData'])->name('youtube.channels.refresh-data');
+    Route::post('youtube/channels/{channel:youtube_id}/refresh-videos', [ChannelController::class, 'refreshVideos'])->name('youtube.channels.refresh-videos');
+    Route::delete('youtube/channels/{channel:youtube_id}', [ChannelController::class, 'destroy'])->name('youtube.channels.destroy');
 
-    Route::get('youtube/videos/{video}', [VideoController::class, 'show'])->name('youtube.videos.show');
+    Route::get('youtube/videos/{video:youtube_id}', [VideoController::class, 'show'])->name('youtube.videos.show');
 });
 
 require __DIR__.'/settings.php';

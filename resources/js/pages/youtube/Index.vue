@@ -1,15 +1,40 @@
 <script setup lang="ts">
 import { Head, Link, router } from '@inertiajs/vue3';
-import { Plus, RefreshCw, Search, Trash2, Video } from '@lucide/vue';
+import {
+    EllipsisVertical,
+    Eye,
+    FolderSync,
+    Plus,
+    RefreshCw,
+    Search,
+    Trash2,
+    Users,
+    Video,
+} from '@lucide/vue';
 import { ref } from 'vue';
 import AddChannelModal from '@/components/AddChannelModal.vue';
 import Heading from '@/components/Heading.vue';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent } from '@/components/ui/card';
+import { Card, CardContent, CardHeader } from '@/components/ui/card';
+import {
+    DropdownMenu,
+    DropdownMenuContent,
+    DropdownMenuGroup,
+    DropdownMenuItem,
+    DropdownMenuSeparator,
+    DropdownMenuShortcut,
+    DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
 import { Input } from '@/components/ui/input';
 import { Spinner } from '@/components/ui/spinner';
+import { formatCount } from '@/lib/youtube';
 import { index } from '@/routes/youtube';
-import { destroy, refresh, show } from '@/routes/youtube/channels';
+import {
+    destroy,
+    refreshData,
+    refreshVideos,
+    show,
+} from '@/routes/youtube/channels';
 
 defineOptions({
     layout: {
@@ -27,8 +52,15 @@ type Channel = {
     youtube_id: string;
     title: string;
     description: string | null;
+    custom_url: string | null;
     thumbnail_url: string | null;
+    banner_url: string | null;
     url: string;
+    published_at: string | null;
+    video_count: number | null;
+    view_count: number | null;
+    subscribers_count: number | null;
+    comment_count: number | null;
     synced_at: string | null;
     videos_count: number;
 };
@@ -58,8 +90,9 @@ const props = defineProps<{
 
 const search = ref(props.filters.search ?? '');
 const showAddChannelModal = ref(false);
-const removingChannelId = ref<number | null>(null);
-const refreshingChannelId = ref<number | null>(null);
+const removingChannelYoutubeId = ref<string | null>(null);
+const refreshingChannelDataYoutubeId = ref<string | null>(null);
+const refreshingVideosYoutubeId = ref<string | null>(null);
 
 const applySearch = () => {
     const query = search.value.trim();
@@ -77,34 +110,53 @@ const clearSearch = () => {
 };
 
 const removeChannel = (channel: Channel) => {
-    if (removingChannelId.value !== null) {
+    if (removingChannelYoutubeId.value !== null) {
         return;
     }
 
-    removingChannelId.value = channel.id;
+    removingChannelYoutubeId.value = channel.youtube_id;
 
-    router.delete(destroy.url(channel.id), {
+    router.delete(destroy.url(channel.youtube_id), {
         preserveScroll: true,
         onFinish: () => {
-            removingChannelId.value = null;
+            removingChannelYoutubeId.value = null;
         },
     });
 };
 
-const refreshChannel = (channel: Channel) => {
-    if (refreshingChannelId.value !== null) {
+const refreshChannelData = (channel: Channel) => {
+    if (refreshingChannelDataYoutubeId.value !== null) {
         return;
     }
 
-    refreshingChannelId.value = channel.id;
+    refreshingChannelDataYoutubeId.value = channel.youtube_id;
 
     router.post(
-        refresh.url(channel.id),
+        refreshData.url(channel.youtube_id),
         {},
         {
             preserveScroll: true,
             onFinish: () => {
-                refreshingChannelId.value = null;
+                refreshingChannelDataYoutubeId.value = null;
+            },
+        },
+    );
+};
+
+const refreshChannelVideos = (channel: Channel) => {
+    if (refreshingVideosYoutubeId.value !== null) {
+        return;
+    }
+
+    refreshingVideosYoutubeId.value = channel.youtube_id;
+
+    router.post(
+        refreshVideos.url(channel.youtube_id),
+        {},
+        {
+            preserveScroll: true,
+            onFinish: () => {
+                refreshingVideosYoutubeId.value = null;
             },
         },
     );
@@ -133,7 +185,7 @@ const paginationLabel = (label: string): string =>
         </div>
 
         <Card>
-            <CardContent class="space-y-4">
+            <CardHeader>
                 <form
                     class="flex flex-wrap gap-2"
                     @submit.prevent="applySearch"
@@ -160,7 +212,8 @@ const paginationLabel = (label: string): string =>
                         Clear
                     </Button>
                 </form>
-
+            </CardHeader>
+            <CardContent>
                 <div
                     v-if="channels.data.length > 0"
                     class="grid gap-4 sm:grid-cols-2 xl:grid-cols-3"
@@ -168,12 +221,12 @@ const paginationLabel = (label: string): string =>
                     <div
                         v-for="channel in channels.data"
                         :key="channel.id"
-                        class="flex flex-col gap-3 rounded-lg border p-4"
+                        class="relative flex flex-col gap-3 rounded-lg border p-4"
                     >
                         <div class="flex items-start gap-3">
                             <Link
                                 v-if="channel.thumbnail_url"
-                                :href="show.url(channel.id)"
+                                :href="show.url(channel.youtube_id)"
                                 class="shrink-0"
                             >
                                 <img
@@ -192,7 +245,7 @@ const paginationLabel = (label: string): string =>
 
                             <div class="min-w-0 flex-1">
                                 <Link
-                                    :href="show.url(channel.id)"
+                                    :href="show.url(channel.youtube_id)"
                                     class="line-clamp-1 font-medium hover:underline"
                                 >
                                     {{ channel.title }}
@@ -203,7 +256,9 @@ const paginationLabel = (label: string): string =>
                                     rel="noopener noreferrer"
                                     class="line-clamp-1 text-xs text-muted-foreground hover:underline"
                                 >
-                                    {{ channel.youtube_id }}
+                                    {{
+                                        channel.custom_url ?? channel.youtube_id
+                                    }}
                                 </a>
                                 <p
                                     v-if="channel.description"
@@ -221,40 +276,67 @@ const paginationLabel = (label: string): string =>
                         </div>
 
                         <div
-                            class="mt-auto flex items-center justify-between gap-2"
+                            class="flex flex-wrap items-center gap-3 text-xs text-muted-foreground"
                         >
-                            <span class="text-xs text-muted-foreground">
-                                {{ channel.videos_count }}
-                                {{
-                                    channel.videos_count === 1
-                                        ? 'video'
-                                        : 'videos'
-                                }}
+                            <span class="flex items-center gap-1">
+                                <Users class="size-3" />
+                                {{ formatCount(channel.subscribers_count) }}
+                                subscribers
                             </span>
-                            <div class="flex items-center gap-1">
-                                <Button
-                                    variant="ghost"
-                                    size="sm"
-                                    :disabled="refreshingChannelId === channel.id"
-                                    @click="refreshChannel(channel)"
-                                >
-                                    <Spinner
-                                        v-if="refreshingChannelId === channel.id"
-                                    />
-                                    <RefreshCw v-else />
-                                    Refresh
-                                </Button>
-                                <Button
-                                    variant="ghost"
-                                    size="sm"
-                                    :disabled="removingChannelId === channel.id"
-                                    @click="removeChannel(channel)"
-                                >
-                                    <Trash2 />
-                                    Remove
-                                </Button>
-                            </div>
+                            <span class="flex items-center gap-1">
+                                <Eye class="size-3" />
+                                {{ formatCount(channel.view_count) }} views
+                            </span>
+                            <span class="flex items-center gap-1">
+                                <Video class="size-3" />
+                                {{ formatCount(channel.video_count) }} videos
+                            </span>
                         </div>
+                        <DropdownMenu>
+                            <DropdownMenuTrigger asChild>
+                                <Button variant="outline">
+                                    <EllipsisVertical />
+                                </Button>
+                            </DropdownMenuTrigger>
+                            <DropdownMenuContent align="center">
+                                <DropdownMenuGroup>
+                                    <DropdownMenuItem
+                                        :disabled="
+                                            refreshingChannelDataYoutubeId ===
+                                            channel.youtube_id
+                                        "
+                                        @click="refreshChannelData(channel)"
+                                    >
+                                        <RefreshCw />
+                                        Refresh Data
+                                    </DropdownMenuItem>
+                                    <DropdownMenuItem
+                                        :disabled="
+                                            refreshingVideosYoutubeId ===
+                                            channel.youtube_id
+                                        "
+                                        @click="refreshChannelVideos(channel)"
+                                    >
+                                        <FolderSync />
+                                        Sync Videos
+                                    </DropdownMenuItem>
+                                </DropdownMenuGroup>
+                                <DropdownMenuSeparator />
+                                <DropdownMenuGroup>
+                                    <DropdownMenuItem
+                                        variant="destructive"
+                                        :disabled="
+                                            removingChannelYoutubeId ===
+                                            channel.youtube_id
+                                        "
+                                        @click="removeChannel(channel)"
+                                    >
+                                        <Trash2 />
+                                        Delete
+                                    </DropdownMenuItem>
+                                </DropdownMenuGroup>
+                            </DropdownMenuContent>
+                        </DropdownMenu>
                     </div>
                 </div>
 

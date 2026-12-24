@@ -28,7 +28,14 @@ class ChannelIndexTest extends TestCase
         $ownChannel = Channel::factory()->create([
             'title' => 'Own Channel',
             'description' => 'Own description',
+            'custom_url' => '@ownchannel',
             'thumbnail_url' => 'https://i.ytimg.com/own.jpg',
+            'banner_url' => 'https://yt3.googleusercontent.com/own-banner.jpg',
+            'published_at' => '2020-01-01T00:00:00+00:00',
+            'video_count' => 120,
+            'view_count' => 500000,
+            'subscribers_count' => 25000,
+            'comment_count' => 900,
         ]);
         $otherChannel = Channel::factory()->create(['title' => 'Other Channel']);
         $user->channels()->attach($ownChannel);
@@ -46,7 +53,14 @@ class ChannelIndexTest extends TestCase
             ->where('channels.data.0.youtube_id', $ownChannel->youtube_id)
             ->where('channels.data.0.title', 'Own Channel')
             ->where('channels.data.0.description', 'Own description')
+            ->where('channels.data.0.custom_url', '@ownchannel')
             ->where('channels.data.0.thumbnail_url', 'https://i.ytimg.com/own.jpg')
+            ->where('channels.data.0.banner_url', 'https://yt3.googleusercontent.com/own-banner.jpg')
+            ->where('channels.data.0.published_at', '2020-01-01T00:00:00+00:00')
+            ->where('channels.data.0.video_count', 120)
+            ->where('channels.data.0.view_count', 500000)
+            ->where('channels.data.0.subscribers_count', 25000)
+            ->where('channels.data.0.comment_count', 900)
             ->where('channels.data.0.url', $ownChannel->url)
             ->where('channels.data.0.synced_at', $ownChannel->synced_at?->toIso8601String())
             ->where('filters.search', '')
