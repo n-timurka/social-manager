@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { Link, usePage } from '@inertiajs/vue3';
-import { LayoutGrid, Users, Video } from '@lucide/vue';
+import { LayoutGrid, Users, Video, GitBranch } from '@lucide/vue';
 import { computed } from 'vue';
 import AppLogo from '@/components/AppLogo.vue';
 import NavFooter from '@/components/NavFooter.vue';
@@ -16,6 +16,7 @@ import {
     SidebarMenuItem,
 } from '@/components/ui/sidebar';
 import { dashboard } from '@/routes';
+import { index as repos } from '@/routes/repos';
 import { index as users } from '@/routes/users';
 import { index as youtube } from '@/routes/youtube';
 import type { NavItem } from '@/types';
@@ -32,6 +33,11 @@ const mainNavItems = computed<NavItem[]>(() => [
         title: 'YouTube',
         href: youtube(),
         icon: Video,
+    },
+    {
+        title: 'Repositories',
+        href: repos(),
+        icon: GitBranch,
     },
     ...(page.props.auth.user?.role === 'admin'
         ? [

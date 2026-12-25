@@ -68,6 +68,16 @@ class User extends Authenticatable implements MustVerifyEmail, PasskeyUser
     }
 
     /**
+     * Get the GitHub repositories tracked by the user.
+     *
+     * @return BelongsToMany<Repository, $this>
+     */
+    public function repositories(): BelongsToMany
+    {
+        return $this->belongsToMany(Repository::class);
+    }
+
+    /**
      * Determine whether the user has the given permission.
      */
     public function hasPermission(Permission $permission): bool
