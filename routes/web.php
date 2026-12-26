@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\Auth\GoogleController;
 use App\Http\Controllers\ChannelController;
+use App\Http\Controllers\FeedController;
 use App\Http\Controllers\RepositoryController;
 use App\Http\Controllers\UserController;
 use App\Http\Controllers\VideoController;
@@ -45,6 +46,13 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::delete('repos/{repository:name}', [RepositoryController::class, 'destroy'])
         ->where('repository', '[^/]+/[^/]+')
         ->name('repos.destroy');
+
+    Route::get('feeds', [FeedController::class, 'index'])->name('feeds.index');
+    Route::post('feeds', [FeedController::class, 'store'])->name('feeds.store');
+    Route::get('feeds/{feed}', [FeedController::class, 'show'])->name('feeds.show');
+    Route::post('feeds/{feed}/refresh-data', [FeedController::class, 'refreshData'])->name('feeds.refresh-data');
+    Route::post('feeds/{feed}/refresh-items', [FeedController::class, 'refreshItems'])->name('feeds.refresh-items');
+    Route::delete('feeds/{feed}', [FeedController::class, 'destroy'])->name('feeds.destroy');
 });
 
 require __DIR__.'/settings.php';

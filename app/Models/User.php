@@ -78,6 +78,16 @@ class User extends Authenticatable implements MustVerifyEmail, PasskeyUser
     }
 
     /**
+     * Get the feeds tracked by the user.
+     *
+     * @return BelongsToMany<Feed, $this>
+     */
+    public function feeds(): BelongsToMany
+    {
+        return $this->belongsToMany(Feed::class);
+    }
+
+    /**
      * Determine whether the user has the given permission.
      */
     public function hasPermission(Permission $permission): bool
