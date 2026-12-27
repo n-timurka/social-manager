@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\Release;
 use App\Models\Repository;
 use App\Models\User;
+use App\Services\ContentSyncService;
 use App\Services\GitHubException;
 use App\Services\GitHubService;
 use Illuminate\Database\Eloquent\Builder;
@@ -16,8 +17,10 @@ use Inertia\Response;
 
 class RepositoryController extends Controller
 {
-    public function __construct(private readonly GitHubService $gitHubService)
-    {
+    public function __construct(
+        private readonly GitHubService $gitHubService,
+        private readonly ContentSyncService $contentSyncService,
+    ) {
         //
     }
 
@@ -207,7 +210,7 @@ class RepositoryController extends Controller
         abort_unless($user->repositories()->whereKey($repository->id)->exists(), 404);
 
         try {
-            $releases = $this->gitHubService->releases($repository->name);
+            $this->contentSyncService->syncRepositoryReleases($repository);
         } catch (GitHubException $exception) {
             Inertia::flash('toast', [
                 'type' => 'error',
@@ -215,19 +218,6 @@ class RepositoryController extends Controller
             ]);
 
             return back();
-        }
-
-        $now = now();
-
-        foreach ($releases as $releaseData) {
-            Release::query()->updateOrCreate(
-                ['github_id' => $releaseData['github_id']],
-                [
-                    'repository_id' => $repository->id,
-                    ...$releaseData,
-                    'synced_at' => $now,
-                ],
-            );
         }
 
         Inertia::flash('toast', [

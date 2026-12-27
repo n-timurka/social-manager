@@ -5,19 +5,21 @@ namespace App\Http\Controllers;
 use App\Models\Feed;
 use App\Models\FeedItem;
 use App\Models\User;
+use App\Services\ContentSyncService;
 use App\Services\FeedException;
 use App\Services\FeedService;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Collection;
 use Inertia\Inertia;
 use Inertia\Response;
 
 class FeedController extends Controller
 {
-    public function __construct(private readonly FeedService $feedService)
-    {
+    public function __construct(
+        private readonly FeedService $feedService,
+        private readonly ContentSyncService $contentSyncService,
+    ) {
         //
     }
 
@@ -127,7 +129,7 @@ class FeedController extends Controller
                 ]);
             }
 
-            $this->syncItems($feed, $result['items']);
+            $this->contentSyncService->storeFeedItems($feed, $result['items']);
         }
 
         $user->feeds()->syncWithoutDetaching([$feed->id]);
@@ -194,7 +196,7 @@ class FeedController extends Controller
         abort_unless($user->feeds()->whereKey($feed->id)->exists(), 404);
 
         try {
-            $items = $this->feedService->items($feed->url);
+            $this->contentSyncService->syncFeedItems($feed);
         } catch (FeedException $exception) {
             Inertia::flash('toast', [
                 'type' => 'error',
@@ -203,8 +205,6 @@ class FeedController extends Controller
 
             return back();
         }
-
-        $this->syncItems($feed, $items);
 
         Inertia::flash('toast', [
             'type' => 'success',
@@ -230,25 +230,6 @@ class FeedController extends Controller
         ]);
 
         return redirect()->route('feeds.index');
-    }
-
-    /**
-     * @param  Collection<int, array{guid: string, title: string|null, url: string|null, summary: string|null, author: string|null, image_url: string|null, published_at: string|null}>  $items
-     */
-    private function syncItems(Feed $feed, Collection $items): void
-    {
-        $now = now();
-
-        foreach ($items as $itemData) {
-            FeedItem::query()->updateOrCreate(
-                ['guid' => $itemData['guid']],
-                [
-                    'feed_id' => $feed->id,
-                    ...$itemData,
-                    'synced_at' => $now,
-                ],
-            );
-        }
     }
 
     /**

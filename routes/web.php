@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\Auth\GoogleController;
 use App\Http\Controllers\ChannelController;
+use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\FeedController;
 use App\Http\Controllers\RepositoryController;
 use App\Http\Controllers\UserController;
@@ -14,7 +15,8 @@ Route::get('/auth/google', [GoogleController::class, 'redirect'])->name('auth.go
 Route::get('/auth/google/callback', [GoogleController::class, 'callback'])->name('auth.google.callback');
 
 Route::middleware(['auth', 'verified'])->group(function () {
-    Route::inertia('dashboard', 'Dashboard')->name('dashboard');
+    Route::get('dashboard', [DashboardController::class, 'index'])->name('dashboard');
+    Route::post('dashboard/refresh', [DashboardController::class, 'refresh'])->name('dashboard.refresh');
     Route::get('users', [UserController::class, 'index'])->name('users.index');
 
     Route::get('youtube', [ChannelController::class, 'index'])->name('youtube.index');

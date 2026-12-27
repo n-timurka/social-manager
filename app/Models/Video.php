@@ -57,7 +57,7 @@ class Video extends Model
     /**
      * Get the video's YouTube URL.
      *
-     * @return Attribute<string, never>
+     * @return Attribute<non-falsy-string, never>
      */
     protected function url(): Attribute
     {

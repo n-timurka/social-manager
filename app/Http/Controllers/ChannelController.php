@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\Channel;
 use App\Models\User;
 use App\Models\Video;
+use App\Services\ContentSyncService;
 use App\Services\YouTubeException;
 use App\Services\YouTubeService;
 use Illuminate\Database\Eloquent\Builder;
@@ -16,8 +17,10 @@ use Inertia\Response;
 
 class ChannelController extends Controller
 {
-    public function __construct(private readonly YouTubeService $youTubeService)
-    {
+    public function __construct(
+        private readonly YouTubeService $youTubeService,
+        private readonly ContentSyncService $contentSyncService,
+    ) {
         //
     }
 
@@ -218,7 +221,7 @@ class ChannelController extends Controller
         abort_unless($user->channels()->whereKey($channel->id)->exists(), 404);
 
         try {
-            $videos = $this->youTubeService->videos($channel->youtube_id);
+            $this->contentSyncService->syncChannelVideos($channel);
         } catch (YouTubeException $exception) {
             Inertia::flash('toast', [
                 'type' => 'error',
@@ -226,19 +229,6 @@ class ChannelController extends Controller
             ]);
 
             return back();
-        }
-
-        $now = now();
-
-        foreach ($videos as $videoData) {
-            Video::query()->updateOrCreate(
-                ['youtube_id' => $videoData['youtube_id']],
-                [
-                    'channel_id' => $channel->id,
-                    ...$videoData,
-                    'synced_at' => $now,
-                ],
-            );
         }
 
         Inertia::flash('toast', [

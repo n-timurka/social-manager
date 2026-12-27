@@ -331,7 +331,7 @@ class YouTubeService
             }
         }
 
-        return $normalized === [] ? null : array_values($normalized);
+        return $normalized ?: null;
     }
 
     private function integerOrNull(mixed $value): ?int
