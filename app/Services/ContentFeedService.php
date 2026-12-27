@@ -75,7 +75,7 @@ class ContentFeedService
                 'feed_items.image_url as image_url',
                 'feeds.id as source_id',
                 DB::raw('COALESCE(feeds.title, feeds.url) as source_name'),
-                'feeds.id as source_handle',
+                DB::raw('CAST(feeds.id AS TEXT) as source_handle'),
                 DB::raw('COALESCE(feed_items.published_at, feed_items.created_at) as published_at'),
             ]);
 
